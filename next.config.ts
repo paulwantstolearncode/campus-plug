@@ -1,7 +1,14 @@
+import path from "node:path";
 import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // A stray package-lock.json exists in the parent folder, which made Next infer
+  // C:\Users\Owner as the workspace root. Route handlers then failed to resolve
+  // and every /api/* path 404'd locally. Pin the root to this project.
+  turbopack: {
+    root: path.resolve(process.cwd()),
+  },
   images: {
     remotePatterns: [
       {
