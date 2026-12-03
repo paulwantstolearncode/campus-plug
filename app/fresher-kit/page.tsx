@@ -3,11 +3,21 @@ import Link from 'next/link'
 import NavBar from '@/app/components/NavBar'
 import FresherChecklist from '@/app/components/FresherChecklist'
 import { CATEGORIES } from '@/lib/categories'
+import { SITE_URL } from '@/lib/site'
 
 export const metadata: Metadata = {
-  title: 'UG Fresher Marketplace — Campus Plug',
+  title: 'UG Fresher Marketplace & Hostel Essentials — Campus Plug',
   description:
-    'Buy everything a Level 100 needs — kettles, laptops, past questions, hair braiding, laundry — from verified UG students. Pay with MoMo, get delivery on campus.',
+    'Your University of Ghana fresher checklist: find kettles, fans, laptops, past questions, hair braiding and laundry from verified UG students on Campus Plug.',
+  alternates: { canonical: '/fresher-kit' },
+  openGraph: {
+    title: 'UG Fresher Marketplace & Hostel Essentials — Campus Plug',
+    description: 'Everything a Level 100 needs, from hostel essentials to past questions and campus services, all from verified UG students.',
+    url: `${SITE_URL}/fresher-kit`,
+    siteName: 'Campus Plug',
+    locale: 'en_GH',
+    type: 'website',
+  },
 }
 
 const HALL_BADGES = [

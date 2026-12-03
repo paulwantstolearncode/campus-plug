@@ -67,7 +67,13 @@ export default function Footer() {
             >
               Sell on Campus Plug
             </Link>
-            <div className="flex gap-6 text-sm">
+            <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
+              <Link href="/categories" className="text-white/60 hover:text-gold transition-colors">
+                Categories
+              </Link>
+              <Link href="/fresher-kit" className="text-white/60 hover:text-gold transition-colors">
+                Fresher Kit
+              </Link>
               <Link href="/requests" className="text-white/60 hover:text-gold transition-colors">
                 Wanted Board
               </Link>

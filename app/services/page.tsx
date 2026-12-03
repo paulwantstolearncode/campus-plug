@@ -1,377 +1,101 @@
-'use client'
-import { useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import type { Metadata } from 'next'
 import Link from 'next/link'
-import { CATEGORIES, getCategoriesByType } from '@/lib/categories'
-import { CAMPUS_LOCATIONS } from '@/lib/campusLocations'
-import { getSellerRatings, type SellerRating } from '@/lib/reviews'
-import NavBar from '@/app/components/NavBar'
-import ListingCard, { type ListingCardData } from '@/app/ListingCard'
-import { ListingCardSkeleton } from '@/app/components/Skeleton'
+import { SITE_URL } from '@/lib/site'
+import { serializeJsonLd } from '@/lib/seo'
+import ServicesClient from './ServicesClient'
 
-/** Curated location chips for the filter bar. */
-const LOCATION_CHIPS = [
-  'All Locations',
-  ...CAMPUS_LOCATIONS.halls,
-  ...CAMPUS_LOCATIONS.hostels,
-  'Off-campus',
-  'I come to you',
-  'We meet on campus',
-  'Delivery available',
-]
+const title = 'UG Student Services & Products — Campus Plug'
+const description =
+  'Find hair braiding, tutoring, phone and laptop repairs, food, photography, electronics and hostel essentials from verified University of Ghana students.'
 
-const SEARCH_PLACEHOLDERS = [
-  'Search: past questions, hair braiding, PS5, gas refill, phone repair...',
-  'Search: DCIT 201 tutoring, braiding, catering, laundry...',
-  'Search: wireless earbuds, laptop stand, generator rental...',
-  'Search: manicure, photography, graphic design, typing...',
-]
+export const metadata: Metadata = {
+  title,
+  description,
+  alternates: { canonical: '/services' },
+  openGraph: {
+    title,
+    description,
+    url: `${SITE_URL}/services`,
+    siteName: 'Campus Plug',
+    locale: 'en_GH',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title,
+    description,
+  },
+}
+
+const servicesJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: 'UG Student Services & Products',
+  description,
+  url: `${SITE_URL}/services`,
+  inLanguage: 'en-GH',
+  about: {
+    '@type': 'Place',
+    name: 'University of Ghana, Legon, Accra',
+  },
+  mainEntity: {
+    '@type': 'ItemList',
+    name: 'Services and products from verified UG students',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Hair & Beauty', url: `${SITE_URL}/services?category=hair-beauty` },
+      { '@type': 'ListItem', position: 2, name: 'Tutoring & Academic Help', url: `${SITE_URL}/services?category=tutoring` },
+      { '@type': 'ListItem', position: 3, name: 'Tech & Repairs', url: `${SITE_URL}/services?category=tech-repairs` },
+      { '@type': 'ListItem', position: 4, name: 'Food & Catering', url: `${SITE_URL}/services?category=food-catering` },
+      { '@type': 'ListItem', position: 5, name: 'Electronics & Gadgets', url: `${SITE_URL}/services?category=electronics-gadgets` },
+      { '@type': 'ListItem', position: 6, name: 'Hostel Essentials', url: `${SITE_URL}/services?category=hostel-essentials` },
+    ],
+  },
+}
 
 export default function ServicesPage() {
-  const [services, setServices] = useState<ListingCardData[]>([])
-  const [loading, setLoading] = useState(true)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [placeholderIdx, setPlaceholderIdx] = useState(0)
-  const [categoryFilter, setCategoryFilter] = useState('')
-  const [locationFilter, setLocationFilter] = useState('')
-  const [sellerRatings, setSellerRatings] = useState<Record<string, SellerRating>>({})
-
-  // Rotating search placeholder
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setPlaceholderIdx((prev) => (prev + 1) % SEARCH_PLACEHOLDERS.length)
-    }, 3500)
-    return () => clearInterval(timer)
-  }, [])
-
-  // Read ?q= and ?category= from the URL on mount (landing-page search and
-  // /categories cards deep-link here). The sync is deferred to a callback
-  // rather than running setState synchronously in the effect body, which
-  // would trigger cascading renders on hydration.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const q = params.get('q')
-    const cat = params.get('category')
-    if (!q && !cat) return
-    const t = setTimeout(() => {
-      if (q) setSearchQuery(q)
-      // ?category= shows all listing types in that category
-      if (cat) setCategoryFilter(cat)
-    }, 0)
-    return () => clearTimeout(t)
-  }, [])
-
-  useEffect(() => {
-    async function loadEverything() {
-      try {
-        const select = '*, seller:profiles!seller_id (full_name, whatsapp_number), listing_items (price), listing_images (id)'
-        // No listing_type restriction: category deep-links (?category=) must
-        // surface products too (hostel-essentials, electronics-gadgets, ...).
-        // The default board still shows services only via client-side filter.
-        const baseQuery = (q: ReturnType<typeof supabase.from>) =>
-          q.select(select)
-            .eq('approval_status', 'approved')
-            .is('deleted_at', null)
-            .is('sold_at', null)
-
-        // 1) Boosted listings first (paid placement).
-        const { data: boosted } = await baseQuery(
-          supabase.from('listings')
-        ).gt('boosted_until', new Date().toISOString())
-          .order('boosted_until', { ascending: false })
-
-        // 2) Regular listings (newest first), excluding already-boosted IDs.
-        const boostedIds = new Set((boosted || []).map((l: { id: string }) => l.id))
-        const { data: regular, error } = await baseQuery(
-          supabase.from('listings')
-        ).order('created_at', { ascending: false })
-
-        if (error) {
-          console.error('Failed to load services:', error)
-        } else if (regular) {
-          // Merge: boosted first, then the rest (skip duplicates).
-          const merged = [...(boosted || []), ...(regular || []).filter((l: { id: string }) => !boostedIds.has(l.id))] as unknown as ListingCardData[]
-          setServices(merged)
-          const ratings = await getSellerRatings(merged.map((s) => s.seller_id))
-          setSellerRatings(ratings)
-        }
-      } catch (err) {
-        console.error('Failed to load services:', err)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    loadEverything()
-  }, [])
-
-  const filteredServices = services.filter((s) => {
-    if (categoryFilter) {
-      // Browsing a category: show every listing type in it (products AND
-      // services) so product categories aren't mysteriously empty.
-      if (s.category !== categoryFilter) return false
-    } else if (s.listing_type !== 'service') {
-      // Default board: services only — unchanged page identity.
-      return false
-    }
-    if (locationFilter) {
-      if (locationFilter === 'Off-campus') {
-        if (!s.service_location?.startsWith('Off-campus')) return false
-      } else if (s.service_location !== locationFilter) {
-        return false
-      }
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
-      const haystack = ((s.title || '') + ' ' + (s.description || '') + ' ' + (s.category || '')).toLowerCase()
-      if (!haystack.includes(q)) return false
-    }
-    return true
-  })
-
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-charcoal">
-        <NavBar />
-        <section className="relative pt-32 pb-20 md:pt-40 md:pb-32 overflow-hidden animated-gradient">
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
-            <div className="h-4 bg-white/10 rounded-full w-32 mb-4 animate-pulse" />
-            <div className="h-12 bg-white/10 rounded-xl w-2/3 mb-4 animate-pulse" />
-            <div className="h-5 bg-white/10 rounded-lg w-1/2 animate-pulse" />
-          </div>
-        </section>
-        <section className="relative pb-24 bg-adinkra-paper -mt-4">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8">
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <ListingCardSkeleton key={i} />
-              ))}
-            </div>
-          </div>
-        </section>
-      </main>
-    )
-  }
-
   return (
-    <main className="min-h-screen bg-charcoal">
-      <NavBar />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(servicesJsonLd) }}
+      />
+      <ServicesClient />
 
-      <section className="relative pt-32 pb-20 md:pt-40 md:pb-32 overflow-hidden animated-gradient">
-        <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          <div className="blob absolute top-10 -left-20 w-96 h-96 bg-gold/30 rounded-full blur-3xl"></div>
-
-        </div>
-        <div className="absolute inset-0 opacity-[0.05]" style={{backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '60px 60px'}}></div>
-
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="max-w-3xl">
-            <div className="fade-up inline-flex items-center gap-2 glass px-4 py-2 rounded-full text-sm font-semibold text-gold mb-8">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-gold opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-gold"></span>
-              </span>
-              Services on Campus
-            </div>
-            <h1 className="fade-up fade-up-delay-1 text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold text-white leading-[0.95] tracking-tight mb-6">
-              Book trusted<br />
-              services from<br />
-              <span className="font-serif-accent italic text-gold">fellow students</span>
-            </h1>
-            <p className="fade-up fade-up-delay-2 text-lg md:text-xl text-white/70 leading-relaxed max-w-2xl">
-              Hair styling, tutoring, photography, tech support — all from verified students on campus.
-            </p>
+      {/* Server-rendered crawl path: the interactive board above is client-side,
+          so this gives search engines indexable copy and internal links. */}
+      <section className="bg-white border-t border-gray-100">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14 md:py-20">
+          <h2 className="text-2xl md:text-3xl font-bold text-charcoal mb-3">
+            Campus services and student products around Legon
+          </h2>
+          <p className="text-gray-600 leading-relaxed mb-6">
+            Campus Plug brings verified University of Ghana students together in one marketplace.
+            Whether you need a braider in Pentagon, a tutor for your next exam, a phone repair near
+            Akuafo Hall, or a kettle for your hostel room, message the seller directly on WhatsApp
+            and agree on pickup or delivery.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { label: 'Hair braiding & beauty', href: '/services?category=hair-beauty' },
+              { label: 'Tutoring & past questions', href: '/services?category=tutoring' },
+              { label: 'Phone & laptop repairs', href: '/services?category=tech-repairs' },
+              { label: 'Home-cooked food', href: '/services?category=food-catering' },
+              { label: 'Electronics & gadgets', href: '/services?category=electronics-gadgets' },
+              { label: 'Hostel essentials', href: '/services?category=hostel-essentials' },
+              { label: 'Browse all categories', href: '/categories' },
+              { label: 'Post a wanted request', href: '/requests' },
+            ].map((link) => (
+              <Link
+                key={link.href + link.label}
+                href={link.href}
+                className="inline-flex items-center px-4 py-2 rounded-full bg-charcoal text-white text-sm font-medium hover:bg-black transition-colors"
+              >
+                {link.label}
+              </Link>
+            ))}
           </div>
         </div>
-        <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-off-white to-transparent"></div>
       </section>
-
-      <section className="relative pb-24 md:pb-32 bg-adinkra-paper">
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8">
-          {services.length === 0 ? (
-            <div className="relative overflow-hidden bg-gradient-to-br from-charcoal to-gray-900 rounded-card p-12 md:p-20 text-center border border-white/10">
-              <div className="relative">
-                <div className="text-6xl mb-4">💼</div>
-                <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">No services yet</h2>
-                <p className="text-white/60 mb-8 max-w-md mx-auto">Be the first to offer your skills to fellow students.</p>
-                <Link href="/login" className="inline-flex items-center gap-2 bg-white text-charcoal px-8 py-4 rounded-full font-semibold hover:bg-gold transition-all hover:scale-105 shadow-xl group">
-                  Get Started <span className="group-hover:translate-x-1 transition-transform">→</span>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="mb-10">
-                <p className="text-sm font-semibold text-gold tracking-widest uppercase mb-1">Available Now</p>
-                <p className="text-2xl md:text-3xl font-bold text-charcoal">
-                  {filteredServices.length} {categoryFilter ? 'listing' : 'service'}{filteredServices.length !== 1 ? 's' : ''}
-                </p>
-
-                {/* Search input with rotating placeholder */}
-                <div className="mt-4 relative max-w-lg" data-tour="services-search">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={SEARCH_PLACEHOLDERS[placeholderIdx]}
-                    className="w-full px-5 py-3 pr-12 rounded-full bg-white border-2 border-gray-200 text-charcoal text-sm font-medium placeholder:text-gray-400 focus:outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 transition-all shadow-sm"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-12 top-1/2 -translate-y-1/2 text-gray-400 hover:text-charcoal text-sm"
-                      aria-label="Clear search"
-                    >
-                      ×
-                    </button>
-                  )}
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-charcoal text-white flex items-center justify-center">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="11" cy="11" r="8" />
-                      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                    </svg>
-                  </div>
-                </div>
-
-                {/* 1-tap quick filters — the most-searched campus items */}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {[
-                    { label: <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block shrink-0"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Kettles</>, q: 'kettle' },
-                    { label: <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block shrink-0"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg> Standing Fans</>, q: 'fan' },
-                    { label: <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block shrink-0"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></svg> Laptops</>, q: 'laptop' },
-                    { label: <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block shrink-0"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg> Hair &amp; Braiding</>, q: 'braiding' },
-                    { label: <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block shrink-0"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg> Past Questions</>, q: 'past questions' },
-                    { label: <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block shrink-0"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg> Laundry</>, q: 'laundry' },
-                  ].map((chip) => {
-                    const active = searchQuery.trim().toLowerCase() === chip.q
-                    return (
-                      <button
-                        key={chip.q}
-                        onClick={() => setSearchQuery(active ? '' : chip.q)}
-                        className={
-                          'inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ' +
-                          (active
-                            ? 'bg-gold-soft text-charcoal border-gold'
-                            : 'bg-black/5 text-gray-600 border-transparent hover:border-gold hover:text-charcoal')
-                        }
-                      >
-                        {chip.label}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">Category</span>
-                  <select
-                    value={categoryFilter}
-                    onChange={(e) => setCategoryFilter(e.target.value)}
-                    className="px-4 py-2.5 rounded-full bg-white border-2 border-gray-200 text-sm font-semibold text-charcoal focus:outline-none focus:border-gold transition-colors"
-                  >
-                    <option value="">All Categories</option>
-                    {(categoryFilter && !getCategoriesByType('service').some((c) => c.slug === categoryFilter)
-                      ? CATEGORIES
-                      : getCategoriesByType('service')
-                    ).map((c) => (
-                      <option key={c.slug} value={c.slug}>{c.emoji} {c.label}</option>
-                    ))}
-                  </select>
-                  {categoryFilter && (
-                    <button
-                      onClick={() => setCategoryFilter('')}
-                      className="text-xs font-semibold text-gray-500 hover:text-charcoal underline underline-offset-2 transition-colors"
-                    >
-                      × Clear
-                    </button>
-                  )}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-widest mr-1">Location</span>
-                  {LOCATION_CHIPS.map((loc) => {
-                    const isActive = locationFilter === loc || (loc === 'All Locations' && !locationFilter)
-                    return (
-                      <button
-                        key={loc}
-                        onClick={() => setLocationFilter(loc === 'All Locations' ? '' : loc)}
-                        className={
-                          'inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all border ' +
-                          (isActive
-                            ? 'bg-gold-soft text-charcoal font-bold border-gold'
-                            : 'bg-white text-gray-600 border-gray-200 hover:border-gold hover:text-charcoal')
-                        }
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block shrink-0"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> {loc}
-                      </button>
-                    )
-                  })}
-                  {locationFilter && (
-                    <button
-                      onClick={() => setLocationFilter('')}
-                      className="text-xs font-semibold text-gray-500 hover:text-charcoal underline underline-offset-2 transition-colors ml-1"
-                    >
-                      × Clear location
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {filteredServices.length === 0 ? (
-                <div className="relative overflow-hidden bg-gradient-to-br from-off-white to-white rounded-card p-12 md:p-16 text-center border border-rule shadow-sm">
-                  <div className="relative">
-                    <div className="text-6xl mb-4 opacity-60">🔍</div>
-                    {searchQuery.trim() ? (
-                      <p className="font-serif-accent text-gold-dark text-xl md:text-2xl mb-2">No wahala...</p>
-                    ) : null}
-                    <h2 className="text-2xl md:text-3xl font-bold text-ink mb-3">
-                      {searchQuery.trim()
-                        ? <>Nothing on the board for ‘{searchQuery}’ — yet.</>
-                        : 'Nothing matching your filters yet'
-                      }
-                    </h2>
-                    <p className="text-ink-muted mb-8 max-w-lg mx-auto leading-relaxed">
-                      {searchQuery.trim()
-                        ? `We couldn't find matches for '${searchQuery}'. Post a request on the Wanted Board and let sellers find you.`
-                        : 'Try different filters, or put it on the Wanted Board and verified student sellers will pitch you directly.'
-                      }
-                    </p>
-                    <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                      <Link
-                        href="/requests"
-                        className="inline-flex items-center justify-center gap-2 bg-gold text-charcoal px-8 py-4 rounded-full font-semibold hover:bg-gold-dark transition-all hover:scale-105 shadow-lg shadow-gold/25 group"
-                      >
-                        {searchQuery.trim() ? 'Post a Request' : 'Post a Wanted request'}
-                        <span className="group-hover:translate-x-1 transition-transform">→</span>
-                      </Link>
-                      {(searchQuery.trim() || categoryFilter || locationFilter) && (
-                        <button
-                          onClick={() => { setSearchQuery(''); setCategoryFilter(''); setLocationFilter('') }}
-                          className="inline-flex items-center justify-center gap-2 bg-white border-2 border-gray-200 text-charcoal px-8 py-4 rounded-full font-semibold hover:border-gold transition-all text-sm"
-                        >
-                          Clear filters
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-tour="services-grid">
-                {filteredServices.map((service, idx) => (
-                  <ListingCard
-                    key={service.id}
-                    listing={service}
-                    variant="board"
-                    index={idx}
-                    sellerRatings={sellerRatings}
-                    tour={idx === 0 ? 'listing-card' : undefined}
-                  />
-                ))}
-              </div>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-    </main>
+    </>
   )
 }

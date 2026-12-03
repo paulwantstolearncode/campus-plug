@@ -260,6 +260,12 @@ export default async function LandingPage() {
         >
           ⚡ Level 100 at UG? Check out the Fresher Survival Kit →
         </Link>
+        {process.env.NEXT_PUBLIC_PAYSTACK_ENABLED === 'true' && (
+          <div className="border-t border-white/10 bg-ink px-4 py-3 text-center text-xs sm:text-sm text-white/80">
+            <strong className="text-gold">Payment update:</strong> Paystack checkout is now available.
+            Buyer payments go to Campus Plug; direct MoMo remains available and seller payout requests are unchanged.
+          </div>
+        )}
       </div>
 
       {/* ── Hero: obsidian editorial statement + floating bento ── */}
@@ -488,6 +494,30 @@ export default async function LandingPage() {
             <p className="text-lg md:text-xl text-ink-muted leading-relaxed">
               Campus Plug is a student marketplace built for the University of Ghana community. Browse verified student sellers offering services like braiding, tutoring, home-cooked meals, phone repairs, and everyday products — then message them directly on WhatsApp to book. Every seller is a verified UG student.
             </p>
+            <div className="mt-8 pt-8 border-t border-rule text-left">
+              <p className="eyebrow text-gold-dark mb-3">Popular around campus</p>
+              <p className="text-sm md:text-base text-ink-muted leading-relaxed mb-4">
+                Looking for something specific in Legon? These are the searches students make most:
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {[
+                  { label: 'Hair braiding', href: '/services?q=braiding' },
+                  { label: 'Past questions & tutoring', href: '/services?category=tutoring' },
+                  { label: 'Phone repairs', href: '/services?q=phone%20repair' },
+                  { label: 'Hostel kettles & fans', href: '/services?category=hostel-essentials' },
+                  { label: 'Home-cooked meals', href: '/services?category=food-catering' },
+                  { label: 'Laptops & gadgets', href: '/services?category=electronics-gadgets' },
+                ].map((search) => (
+                  <Link
+                    key={search.href}
+                    href={search.href}
+                    className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-surface hairline text-sm font-medium text-ink hover:border-gold hover:text-gold-dark transition-colors"
+                  >
+                    {search.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </section>

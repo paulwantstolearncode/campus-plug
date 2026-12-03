@@ -4,6 +4,7 @@ import { SITE_URL } from '@/lib/site'
 export const metadata: Metadata = {
   title: 'Wanted Board — Campus Plug',
   description: 'Need something specific on campus? Put it on the Wanted Board and sellers will pitch you directly on WhatsApp. Campus Plug — University of Ghana student marketplace.',
+  alternates: { canonical: '/requests' },
   openGraph: {
     title: 'Wanted Board — Campus Plug',
     description: 'Need something specific on campus? Put it on the Wanted Board and sellers will pitch you directly on WhatsApp.',

@@ -51,12 +51,12 @@ export const metadata: Metadata = {
   // Canonical origin for all generated metadata URLs (OG, canonical, sitemap)
   // — the site moved from the Vercel preview domain to campuspluggh.com.
   metadataBase: new URL(SITE_URL),
-  title: "Campus Plug — Student Marketplace at University of Ghana",
-  description: "Campus Plug is a student marketplace for the University of Ghana community. Browse verified student sellers offering services like braiding, tutoring, home-cooked meals, phone repairs, and products. Message sellers directly on WhatsApp to book.",
-  keywords: ["campus plug", "UG marketplace", "student services Ghana", "University of Ghana", "book services"],
+  title: "Campus Plug | UG Student Marketplace for Services & Products",
+  description: "Campus Plug is the University of Ghana student marketplace. Find verified UG students offering hair braiding, tutoring, phone repairs, food, electronics and hostel essentials, then chat directly on WhatsApp.",
+  keywords: ["Campus Plug", "UG student marketplace", "University of Ghana marketplace", "student services Ghana", "Legon student services", "UG hostel essentials"],
   openGraph: {
-    title: "Campus Plug",
-    description: "Campus Plug is a student marketplace for the University of Ghana community. Browse verified student sellers offering services like braiding, tutoring, home-cooked meals, phone repairs, and products. Message sellers directly on WhatsApp to book.",
+    title: "Campus Plug | UG Student Marketplace",
+    description: "Campus Plug is the University of Ghana student marketplace. Find verified UG students offering hair braiding, tutoring, phone repairs, food, electronics and hostel essentials, then chat directly on WhatsApp.",
     url: SITE_URL,
     siteName: "Campus Plug",
     locale: "en_GH",
@@ -72,8 +72,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Campus Plug",
-    description: "Campus Plug is a student marketplace for the University of Ghana community. Browse verified student sellers offering services like braiding, tutoring, home-cooked meals, phone repairs, and products. Message sellers directly on WhatsApp to book.",
+    title: "Campus Plug | UG Student Marketplace",
+    description: "Campus Plug is the University of Ghana student marketplace. Find verified UG students offering hair braiding, tutoring, phone repairs, food, electronics and hostel essentials, then chat directly on WhatsApp.",
     images: [DEFAULT_OG_IMAGE],
   },
 };
